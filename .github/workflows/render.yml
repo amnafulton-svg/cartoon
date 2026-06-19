@@ -29,6 +29,9 @@ on:
         default: "CartoonExplainer"
         type: string
 
+permissions:
+  contents: write
+
 jobs:
   setup:
     runs-on: ubuntu-latest
@@ -134,7 +137,6 @@ jobs:
 
               duration = scenes.get('duration')
               if duration is None:
-                  # fallback: use the highest end time from scene/caption data if duration is not present
                   possible_ends = []
                   for key in ('scenes', 'captions'):
                       for item in scenes.get(key, []) if isinstance(scenes.get(key), list) else []:
@@ -255,6 +257,8 @@ jobs:
   stitch:
     needs: [setup, render]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     strategy:
       fail-fast: false
@@ -289,9 +293,23 @@ jobs:
 
           ffmpeg -y -f concat -safe 0 -i list.txt -c copy "${{ matrix.video.video_id }}.mp4"
 
-      - name: Upload final video artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: video-${{ matrix.video.video_id }}
-          path: ${{ matrix.video.video_id }}.mp4
-          retention-days: 7
+      - name: Upload final MP4 to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            TARGET_TAG="$INPUT_RELEASE_TAG"
+          else
+            TARGET_TAG="$(gh release view --repo "$REPOSITORY" --json tagName --jq '.tagName')"
+          fi
+
+          test -f "${{ matrix.video.video_id }}.mp4"
+          ls -lh "${{ matrix.video.video_id }}.mp4"
+
+          gh release upload "$TARGET_TAG" "${{ matrix.video.video_id }}.mp4" \
+            --repo "$REPOSITORY" \
+            --clobber
