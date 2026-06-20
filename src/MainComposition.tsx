@@ -23,18 +23,33 @@ const green = "#58a85e";
 const red = "#e3362d";
 const muted = "#6a665f";
 const uiFont = "Arimo, Arial, sans-serif";
+const crossfadeFrames = 4;
 
 function useSceneTime(scene: Scene) {
   const {fps} = useVideoConfig();
   const from = Math.max(0, Math.round(scene.start * fps));
-  const durationInFrames = Math.max(1, Math.round((scene.end - scene.start) * fps));
+  const end = Math.max(from + 1, Math.round(scene.end * fps));
+  const durationInFrames = end - from;
   return {from, durationInFrames};
 }
 
 function useSceneDuration(scene: Scene) {
   const {fps} = useVideoConfig();
-  return Math.max(1, Math.round((scene.end - scene.start) * fps));
+  const from = Math.max(0, Math.round(scene.start * fps));
+  const end = Math.max(from + 1, Math.round(scene.end * fps));
+  return end - from;
 }
+
+const SceneCrossfade: React.FC<{children: React.ReactNode; frames: number}> = ({children, frames}) => {
+  const frame = useCurrentFrame();
+  const opacity = frames > 0
+    ? interpolate(frame, [0, frames], [0, 1], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 1;
+  return <AbsoluteFill style={{opacity}}>{children}</AbsoluteFill>;
+};
 
 const DoodleOverlay: React.FC<{light?: boolean}> = ({light = true}) => {
   const frame = useCurrentFrame();
@@ -336,11 +351,28 @@ const RenderScene: React.FC<{scene: Scene}> = ({scene}) => {
 
 const SceneSequence: React.FC<{scene: Scene; index: number}> = ({scene, index}) => {
   const timing = useSceneTime(scene);
+  const overlap = index === 0
+    ? 0
+    : Math.min(crossfadeFrames, timing.from, Math.max(0, timing.durationInFrames - 1));
   return (
-    <Sequence key={`${scene.start}-${index}`} from={timing.from} durationInFrames={timing.durationInFrames}>
-      <RenderScene scene={scene} />
-      <Caption scene={scene} />
-    </Sequence>
+    <>
+      <Sequence
+        key={`visual-${scene.start}-${index}`}
+        from={timing.from - overlap}
+        durationInFrames={timing.durationInFrames + overlap}
+      >
+        <SceneCrossfade frames={overlap}>
+          <RenderScene scene={scene} />
+        </SceneCrossfade>
+      </Sequence>
+      <Sequence
+        key={`caption-${scene.start}-${index}`}
+        from={timing.from}
+        durationInFrames={timing.durationInFrames}
+      >
+        <Caption scene={scene} />
+      </Sequence>
+    </>
   );
 };
 
