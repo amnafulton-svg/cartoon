@@ -36,20 +36,6 @@ function useSceneDuration(scene: Scene) {
   return Math.max(1, Math.round((scene.end - scene.start) * fps));
 }
 
-function SceneTransition({children, durationInFrames}: {children: React.ReactNode; durationInFrames: number}) {
-  const frame = useCurrentFrame();
-  const fadeFrames = Math.min(10, Math.max(5, Math.floor(durationInFrames / 4)));
-  const fadeIn = interpolate(frame, [0, fadeFrames], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const fadeOut = interpolate(frame, [durationInFrames - fadeFrames, durationInFrames], [1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  return <AbsoluteFill style={{opacity: Math.min(fadeIn, fadeOut)}}>{children}</AbsoluteFill>;
-}
-
 const DoodleOverlay: React.FC<{light?: boolean}> = ({light = true}) => {
   const frame = useCurrentFrame();
   return (
@@ -352,9 +338,7 @@ const SceneSequence: React.FC<{scene: Scene; index: number}> = ({scene, index}) 
   const timing = useSceneTime(scene);
   return (
     <Sequence key={`${scene.start}-${index}`} from={timing.from} durationInFrames={timing.durationInFrames}>
-      <SceneTransition durationInFrames={timing.durationInFrames}>
-        <RenderScene scene={scene} />
-      </SceneTransition>
+      <RenderScene scene={scene} />
       <Caption scene={scene} />
     </Sequence>
   );
